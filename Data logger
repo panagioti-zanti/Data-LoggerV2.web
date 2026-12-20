@@ -1,0 +1,1206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ride viewer</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --wash: rgba(11, 11, 11, 0.045);
+  --accent: #257de0;
+  --accent-ink: #ffffff;
+  --c-speed: #257de0;
+  --c-lean: #f47230;
+  --c-imu: #00b894;
+  --c-gps: #6a4ce2;
+  --nofix: rgba(11, 11, 11, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --wash: rgba(255, 255, 255, 0.06);
+    --accent: #338ced;
+    --accent-ink: #0b0b0b;
+    --c-speed: #338ced;
+    --c-lean: #e76624;
+    --c-imu: #00a888;
+    --c-gps: #9887ef;
+    --nofix: rgba(255, 255, 255, 0.07);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0b0b;
+  --surface: #191919;
+  --ink: #efefef;
+  --ink2: #9c9c9c;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255, 255, 255, 0.10);
+  --wash: rgba(255, 255, 255, 0.06);
+  --accent: #338ced;
+  --accent-ink: #0b0b0b;
+  --c-speed: #338ced;
+  --c-lean: #e76624;
+  --c-imu: #00a888;
+  --c-gps: #9887ef;
+  --nofix: rgba(255, 255, 255, 0.07);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+button, select { font: inherit; color: inherit; }
+h1, h2, h3, p { margin: 0; }
+.muted { color: var(--ink2); }
+
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 16px; max-width: 1200px; margin: 0 auto;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand h1 { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.brand svg { width: 26px; height: 26px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 8px;
+  padding: 8px 14px; cursor: pointer; min-height: 38px;
+}
+.btn:hover { background: var(--wash); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn:focus-visible, .seg button:focus-visible, .card:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+main { max-width: 1200px; margin: 0 auto; padding: 0 16px 48px; }
+section { margin-top: 14px; }
+
+.empty {
+  background: var(--surface); border: 1px dashed var(--axis); border-radius: 14px;
+  padding: 40px 20px; text-align: center; margin-top: 24px;
+}
+.empty h2 { font-size: 20px; margin-bottom: 8px; }
+.empty p { max-width: 520px; margin: 0 auto 6px; color: var(--ink2); }
+.empty .btn { margin-top: 14px; }
+
+.gal-day { margin: 14px 0 6px; font-size: 13px; color: var(--ink2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.card {
+  text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px 12px; cursor: pointer; display: block; width: 100%;
+}
+.card:hover { background: var(--wash); }
+.card[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.card .t { font-weight: 650; }
+.card .m { color: var(--ink2); font-size: 13px; margin-top: 2px; }
+.card canvas { display: block; width: 100%; height: 30px; margin-top: 6px; }
+
+.ride-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.ride-head h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.notice { font-size: 13px; color: var(--ink2); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.notice:empty { display: none; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.tile .l { font-size: 12.5px; color: var(--ink2); }
+.tile .v { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--ink2); letter-spacing: 0; margin-left: 2px; }
+.tile .s { font-size: 12.5px; color: var(--ink2); min-height: 1.2em; }
+
+.toolbar { display: flex; gap: 12px 18px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.seg { display: inline-flex; align-items: center; gap: 8px; }
+.seg .lab, .sel { font-size: 13px; color: var(--ink2); }
+.seg .grp { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: transparent; padding: 7px 12px; cursor: pointer; min-height: 36px; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.sel select { margin-left: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
+.zoombtns { display: inline-flex; gap: 6px; margin-left: auto; }
+.zoombtns .btn { padding: 6px 10px; min-height: 36px; font-size: 14px; }
+
+.mapwrap { position: relative; margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #e9ecef; }
+#map { height: clamp(280px, 46vh, 460px); width: 100%; background: #e9ecef; }
+#map.fallback { position: relative; }
+#map.fallback canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.fbnote { position: absolute; left: 10px; bottom: 8px; font-size: 12px; color: #4a4f55; background: rgba(255,255,255,0.85); padding: 2px 8px; border-radius: 6px; z-index: 2; pointer-events: none; }
+.legend {
+  position: absolute; right: 10px; top: 10px; z-index: 500; background: rgba(255,255,255,0.92); color: #191919;
+  border-radius: 10px; padding: 8px 10px; font-size: 12px; min-width: 150px; box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+}
+.legend .bar { height: 10px; border-radius: 5px; margin: 5px 0 3px; }
+.legend .row { display: flex; justify-content: space-between; color: #4a4f55; }
+.legend .cap { font-weight: 600; }
+
+.readout {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 4px 12px;
+  margin-top: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.readout .ro span { display: block; font-size: 12px; color: var(--ink2); }
+.readout .ro b { font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.chart { margin-top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 8px 4px; }
+.chart-head { display: flex; align-items: baseline; gap: 10px 14px; flex-wrap: wrap; padding: 0 6px 2px; }
+.chart-head h3 { font-size: 14px; font-weight: 650; }
+.chart-head .note { font-size: 12.5px; color: var(--ink2); }
+.legend-i { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink2); margin-left: auto; flex-wrap: wrap; }
+.legend-i i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+.chart-body { position: relative; }
+.chart-body canvas { display: block; width: 100%; }
+.chart-body canvas.over { position: absolute; left: 0; top: 0; cursor: crosshair; touch-action: pan-y; }
+.tip {
+  position: absolute; z-index: 3; pointer-events: none; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 12.5px; line-height: 1.35;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.18); white-space: nowrap; display: none;
+}
+.tip .tt { color: var(--ink2); margin-bottom: 2px; }
+.tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.hint { font-size: 12.5px; color: var(--ink2); margin-top: 8px; }
+
+details { margin-top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+summary { cursor: pointer; font-weight: 600; }
+.tablewrap { max-height: 360px; overflow: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--surface); color: var(--ink2); font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+
+.drop {
+  position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+  background: rgba(37, 125, 224, 0.18); backdrop-filter: blur(2px); font-size: 22px; font-weight: 650; pointer-events: none;
+}
+.drop[hidden], [hidden] { display: none !important; }
+#toast {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 3000; max-width: min(92vw, 560px);
+  background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: 14px; display: none;
+}
+
+@media (max-width: 640px) {
+  .tile .v { font-size: 21px; }
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .zoombtns { margin-left: 0; }
+  .legend { top: auto; bottom: 8px; right: 8px; }
+  .fbnote { bottom: auto; top: 8px; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"/><path d="M5 22 C10 22 11 10 16 10 C21 10 22 22 27 22" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/></svg>
+    <h1>Ride viewer</h1>
+  </div>
+  <div class="actions">
+    <button class="btn primary" id="openFiles" type="button">Open ride files</button>
+    <button class="btn" id="openFolder" type="button">Open SD card folder</button>
+    <button class="btn" id="themeBtn" type="button" aria-label="Switch between light and dark">Theme</button>
+  </div>
+  <input type="file" id="fileInput" accept=".csv,text/csv" multiple hidden>
+  <input type="file" id="folderInput" webkitdirectory multiple hidden>
+</header>
+
+<main>
+  <section id="empty" class="empty">
+    <h2>Open a ride</h2>
+    <p>Choose the <b>ride_….csv</b> files from the logger's SD card, or pick the whole SD card folder, or drag them onto this page.</p>
+    <p>Everything stays on your device: nothing is uploaded.</p>
+    <button class="btn primary" id="openFiles2" type="button">Open ride files</button>
+  </section>
+
+  <section id="gallery" hidden aria-label="Rides"></section>
+
+  <section id="ride" hidden>
+    <div class="ride-head">
+      <div>
+        <h2 id="rideTitle"></h2>
+        <p id="rideSub" class="muted"></p>
+      </div>
+      <div id="notice" class="notice"></div>
+    </div>
+
+    <div id="stats" class="stats"></div>
+
+    <div class="toolbar">
+      <div class="seg">
+        <span class="lab" id="metricLab">Route colour</span>
+        <div class="grp" role="group" aria-labelledby="metricLab">
+          <button type="button" data-metric="speed" aria-pressed="true">Speed</button>
+          <button type="button" data-metric="lean" aria-pressed="false">Lean</button>
+          <button type="button" data-metric="accel" aria-pressed="false">Accel</button>
+        </div>
+      </div>
+      <label class="sel">Smoothing
+        <select id="smooth">
+          <option value="0">Off</option>
+          <option value="0.3">0.3 s</option>
+          <option value="0.5" selected>0.5 s</option>
+          <option value="1">1 s</option>
+          <option value="2">2 s</option>
+        </select>
+      </label>
+      <div class="zoombtns">
+        <button class="btn" id="zin" type="button">Zoom in</button>
+        <button class="btn" id="zout" type="button">Zoom out</button>
+        <button class="btn" id="zreset" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="mapwrap">
+      <div id="map" role="img" aria-label="Route map"></div>
+      <div id="legend" class="legend"></div>
+    </div>
+
+    <div id="readout" class="readout" aria-live="off"></div>
+    <div id="charts"></div>
+    <p class="hint" id="hint">Hover or touch a chart to move the marker on the map. On a computer, drag across a chart to zoom to that stretch; double-click to reset.</p>
+
+    <details id="tableView">
+      <summary>Data table (one row per second)</summary>
+      <div class="tablewrap" id="tableHost"></div>
+    </details>
+  </section>
+</main>
+
+<div id="drop" class="drop" hidden>Drop ride files or the SD card folder</div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin=""></script>
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  Constants and helpers
+ * ------------------------------------------------------------------ */
+const G = 9.80665;
+// Sensor-axis conventions found from real rides (X forward, Y points left).
+const SIDE_SIGN = -1;                 // IMU Y -> "sideways g, positive = right"
+const $ = (s, el = document) => el.querySelector(s);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pad = n => String(n).padStart(2, '0');
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fin = Number.isFinite;
+
+function fmtTime(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+function fmtDur(sec) {
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  if (h) return `${h} h ${pad(m)} min`;
+  if (m) return `${m} min ${pad(s)} s`;
+  return `${s} s`;
+}
+function fmtDay(d) { return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; }
+function fmtClock(d) { return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / p;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
+}
+function fmtLean(v) { return !fin(v) ? '–' : Math.abs(v) < 0.5 ? '0°' : `${Math.abs(v).toFixed(0)}° ${v > 0 ? 'R' : 'L'}`; }
+function fmtNum(v, d = 1, unit = '') { return fin(v) ? `${v.toFixed(d)}${unit}` : '–'; }
+function toast(msg, ms = 5000) {
+  const t = $('#toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.style.display = 'none'; }, ms);
+}
+
+/* ------------------------------------------------------------------ *
+ *  CSV parsing  (new format: lean_deg/nose_deg; old format: roll/pitch)
+ * ------------------------------------------------------------------ */
+const KEYS = ['alt', 'spd', 'course', 'sats', 'hdop', 'lean', 'nose', 'ax', 'ay', 'az', 'lx', 'ly', 'lz', 'gx', 'gy', 'gz'];
+
+function parseRide(text, name, lastModified) {
+  const lines = text.split(/\r?\n/);
+  const head = lines[0].split(',').map(s => s.trim());
+  const ix = {};
+  head.forEach((h, i) => { ix[h] = i; });
+  if (!('ms' in ix) || !('speed_kmh' in ix)) throw new Error('not a ride log (no ms / speed_kmh columns)');
+  const legacy = !('lean_deg' in ix) && 'pitch' in ix;
+  const cols = head.length, cap = lines.length - 1;
+  const r = { name, legacy, t: new Float64Array(cap), lat: new Float64Array(cap), lng: new Float64Array(cap) };
+  KEYS.forEach(k => { r[k] = new Float32Array(cap); });
+  const colOf = {
+    alt: 'alt_m', spd: 'speed_kmh', course: 'course', sats: 'sats', hdop: 'hdop',
+    ax: 'ax', ay: 'ay', az: 'az', lx: 'lin_x', ly: 'lin_y', lz: 'lin_z', gx: 'gx', gy: 'gy', gz: 'gz'
+  };
+  const num = (p, k) => { const j = ix[k]; if (j === undefined) return NaN; const s = p[j]; return s === '' || s === undefined ? NaN : +s; };
+  let n = 0, ms0 = null;
+  for (let li = 1; li < lines.length; li++) {
+    const line = lines[li];
+    if (!line) continue;
+    const p = line.split(',');
+    if (p.length < cols) continue;                 // a line cut short by a power loss
+    const ms = +p[ix.ms];
+    if (!fin(ms)) continue;
+    if (ms0 === null) ms0 = ms;
+    let t = (ms - ms0) / 1000;
+    if (n > 0 && t <= r.t[n - 1]) t = r.t[n - 1] + 0.1;
+    r.t[n] = t;
+    r.lat[n] = num(p, 'lat'); r.lng[n] = num(p, 'lng');
+    for (const k in colOf) r[k][n] = num(p, colOf[k]);
+    if (legacy) { r.lean[n] = -num(p, 'pitch'); r.nose[n] = -num(p, 'roll'); }
+    else { r.lean[n] = num(p, 'lean_deg'); r.nose[n] = num(p, 'nose_deg'); }
+    n++;
+  }
+  if (n < 2) throw new Error('no data rows');
+  r.n = n;
+  r.t = r.t.slice(0, n); r.lat = r.lat.slice(0, n); r.lng = r.lng.slice(0, n);
+  KEYS.forEach(k => { r[k] = r[k].slice(0, n); });
+
+  // start time comes from the file name (it is already local time)
+  const m = /ride_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/i.exec(name);
+  r.start = m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+  const tm = /ride_test_(\d+)/i.exec(name);
+  r.title = r.start ? `${fmtDay(r.start)} · ${fmtClock(r.start)}` : tm ? `Test ride ${+tm[1]}` : name;
+  r.lastModified = lastModified || 0;
+  r.key = name;
+
+  // indices that have a GPS position
+  const v = [];
+  for (let i = 0; i < n; i++) if (fin(r.lat[i]) && fin(r.lng[i])) v.push(i);
+  r.valid = Int32Array.from(v);
+
+  const dts = [];
+  for (let i = 1; i < Math.min(n, 300); i++) dts.push(r.t[i] - r.t[i - 1]);
+  dts.sort((a, b) => a - b);
+  r.dt = dts[dts.length >> 1] || 0.1;
+
+  derive(r);
+  r.stats = computeStats(r);
+  return r;
+}
+
+// GPS-derived forward and sideways acceleration (clean, no engine vibration)
+function derive(r) {
+  const n = r.n, h = Math.max(1, Math.round(0.5 / r.dt));
+  r.aLong = new Float32Array(n).fill(NaN);
+  r.aLat = new Float32Array(n).fill(NaN);
+  for (let i = h; i < n - h; i++) {
+    const a = i - h, b = i + h, dt = r.t[b] - r.t[a];
+    if (!(dt > 0) || !fin(r.spd[a]) || !fin(r.spd[b])) continue;
+    r.aLong[i] = ((r.spd[b] - r.spd[a]) / 3.6) / dt / G;
+    if (fin(r.course[a]) && fin(r.course[b]) && r.spd[a] >= 5 && r.spd[b] >= 5) {
+      const dc = ((r.course[b] - r.course[a] + 540) % 360) - 180;
+      r.aLat[i] = (r.spd[i] / 3.6) * (dc * Math.PI / 180) / dt / G;       // + = turning right
+    }
+  }
+}
+
+function movAvg(src, w, scale = 1) {
+  const n = src.length, out = new Float32Array(n), half = w >> 1;
+  const ps = new Float64Array(n + 1), pc = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const v = src[i], f = fin(v);
+    ps[i + 1] = ps[i] + (f ? v : 0); pc[i + 1] = pc[i] + (f ? 1 : 0);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - half), b = Math.min(n, i + half + 1), c = pc[b] - pc[a];
+    out[i] = c ? (ps[b] - ps[a]) / c * scale : NaN;
+  }
+  return out;
+}
+
+function hav(r, i, j) {
+  const R = 6371000, p = Math.PI / 180;
+  const dla = (r.lat[j] - r.lat[i]) * p, dlo = (r.lng[j] - r.lng[i]) * p;
+  const a = Math.sin(dla / 2) ** 2 + Math.cos(r.lat[i] * p) * Math.cos(r.lat[j] * p) * Math.sin(dlo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function computeStats(r) {
+  const n = r.n, s = { duration: r.t[n - 1] - r.t[0] };
+  let dist = 0, fix = 0, top = -1, topI = -1, movSum = 0, movN = 0;
+  for (let i = 0; i < n; i++) {
+    const has = fin(r.lat[i]);
+    if (has) fix++;
+    if (has && i > 0 && fin(r.lat[i - 1])) { const d = hav(r, i - 1, i); if (d < 60) dist += d; }
+    const v = r.spd[i];
+    if (fin(v)) { if (v > top) { top = v; topI = i; } if (v > 3) { movSum += v; movN++; } }
+  }
+  s.dist = dist; s.fixPct = fix / n * 100;
+  s.top = top; s.topI = topI;
+  s.avg = movN ? movSum / movN : NaN;
+  const l3 = movAvg(r.lean, 3);
+  let mr = -Infinity, mri = -1, ml = Infinity, mli = -1;
+  for (let i = 0; i < n; i++) {
+    const v = l3[i];
+    if (!fin(v)) continue;
+    if (v > mr) { mr = v; mri = i; }
+    if (v < ml) { ml = v; mli = i; }
+  }
+  s.leanR = mr > 0 ? mr : 0; s.leanRi = mri; s.leanL = ml < 0 ? -ml : 0; s.leanLi = mli;
+  let up = 0, upi = -1, dn = 0, dni = -1;
+  for (let i = 0; i < n; i++) {
+    const a = r.aLong[i];
+    if (!fin(a)) continue;
+    if (a > up) { up = a; upi = i; }
+    if (a < dn) { dn = a; dni = i; }
+  }
+  s.accel = up; s.accelI = upi; s.brake = -dn; s.brakeI = dni;
+  s.firstFix = r.valid.length ? r.valid[0] : -1;
+  s.leadGap = s.firstFix > 0 ? r.t[s.firstFix] - r.t[0] : 0;
+  return s;
+}
+
+/* ------------------------------------------------------------------ *
+ *  State
+ * ------------------------------------------------------------------ */
+const state = {
+  rides: [], current: null, metric: 'speed', smooth: 0.5,
+  view: { i0: 0, i1: 1 }, cursor: 0, s: null
+};
+
+function deriveSmoothed() {
+  const r = state.current;
+  const w = Math.max(1, Math.round(state.smooth / r.dt)) | 1;
+  state.s = {
+    lean: movAvg(r.lean, w),
+    fwd: movAvg(r.lx, w, 1 / G),
+    side: movAvg(r.ly, w, SIDE_SIGN / G)
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ *  Colours for the route
+ * ------------------------------------------------------------------ */
+const NB = 32;
+const STOPS = {
+  seq: ['#84b9f3', '#338ced', '#1b64be', '#0e3d7e'],
+  div: ['#0f4a96', '#338ced', '#a9cdf6', '#dcdcdc', '#f4a3a3', '#ec4647', '#a8191b']
+};
+function hex2rgb(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); }
+function ramp(stops, nb) {
+  const out = [], rgb = stops.map(hex2rgb);
+  for (let i = 0; i < nb; i++) {
+    const t = i / (nb - 1) * (rgb.length - 1), a = Math.min(rgb.length - 2, Math.floor(t)), f = t - a;
+    const c = rgb[a].map((x, k) => Math.round(x + (rgb[a + 1][k] - x) * f));
+    out.push(`rgb(${c[0]},${c[1]},${c[2]})`);
+  }
+  return out;
+}
+const RAMPS = { seq: ramp(STOPS.seq, NB), div: ramp(STOPS.div, NB) };
+
+function metricInfo() {
+  const r = state.current, m = state.metric;
+  if (m === 'speed') {
+    const top = Math.max(20, Math.ceil((r.stats.top || 0) / 10) * 10);
+    return { kind: 'seq', min: 0, max: top, get: i => r.spd[i], title: 'Speed', unit: 'km/h', lo: '0', hi: `${top}` };
+  }
+  if (m === 'lean') {
+    const a = [];
+    for (let i = 0; i < r.n; i += Math.max(1, (r.n / 4000) | 0)) if (fin(state.s.lean[i])) a.push(Math.abs(state.s.lean[i]));
+    a.sort((x, y) => x - y);
+    const p = a.length ? a[Math.floor(a.length * 0.995)] : 10;
+    const mx = Math.max(10, Math.ceil(p / 5) * 5);
+    return { kind: 'div', min: -mx, max: mx, get: i => state.s.lean[i], title: 'Lean', unit: '°', lo: `${mx}° left`, mid: '0', hi: `${mx}° right` };
+  }
+  const a = [];
+  for (let i = 0; i < r.n; i += Math.max(1, (r.n / 4000) | 0)) if (fin(r.aLong[i])) a.push(Math.abs(r.aLong[i]));
+  a.sort((x, y) => x - y);
+  const p = a.length ? a[Math.floor(a.length * 0.995)] : 0.3;
+  const mx = Math.max(0.2, Math.ceil(p * 10) / 10);
+  return { kind: 'div', min: -mx, max: mx, get: i => r.aLong[i], title: 'Acceleration (from GPS speed)', unit: 'g', lo: `${mx.toFixed(1)} g braking`, mid: '0', hi: `${mx.toFixed(1)} g accel` };
+}
+
+// Cuts the route into same-colour pieces, inside and outside the zoomed stretch
+function buildRoute(info) {
+  const r = state.current, { i0, i1 } = state.view;
+  const stride = Math.max(1, Math.ceil(r.valid.length / 25000));
+  const casing = [], segs = [];
+  let run = null, cur = null, last = -2;
+  const rampArr = RAMPS[info.kind], span = info.max - info.min;
+  for (let k = 0; k < r.valid.length; k++) {
+    const i = r.valid[k];
+    const pt = [r.lat[i], r.lng[i]];
+    const contiguous = i - last === 1;
+    const keep = (k % stride === 0) || !contiguous;
+    const v = info.get(i);
+    const bin = fin(v) ? Math.max(0, Math.min(NB - 1, Math.round((v - info.min) / span * (NB - 1)))) : -1;
+    const inside = i >= i0 && i <= i1;
+    if (!contiguous) { run = null; cur = null; }
+    if (!run) { run = []; casing.push(run); }
+    if (keep || (cur && (cur.bin !== bin || cur.inside !== inside))) run.push(pt);
+    if (!cur || cur.bin !== bin || cur.inside !== inside) {
+      cur = { bin, inside, pts: [] };
+      if (contiguous && segs.length) { const prev = segs[segs.length - 1]; if (prev.pts.length) cur.pts.push(prev.pts[prev.pts.length - 1]); }
+      segs.push(cur);
+    }
+    if (keep || cur.pts.length === 0) cur.pts.push(pt);
+    last = i;
+  }
+  const model = {
+    casing,
+    segs: segs.filter(s => s.pts.length > 1 && s.bin >= 0).map(s => ({ color: rampArr[s.bin], alpha: s.inside ? 1 : 0.28, pts: s.pts }))
+  };
+  // bounds of the zoomed stretch
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+  for (let k = 0; k < r.valid.length; k++) {
+    const i = r.valid[k];
+    if (i < i0 || i > i1) continue;
+    a = Math.min(a, r.lat[i]); b = Math.max(b, r.lat[i]); c = Math.min(c, r.lng[i]); d = Math.max(d, r.lng[i]);
+  }
+  model.bounds = a <= b ? [a, b, c, d] : null;
+  return model;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Map: Leaflet when it loaded, otherwise a plain route canvas
+ * ------------------------------------------------------------------ */
+class LeafletView {
+  constructor(el, onMove) {
+    this.map = L.map(el, { preferCanvas: true, zoomSnap: 0.25 });
+    // Street map from Esri as well: openstreetmap.org blocks pages opened from a file (no Referer)
+    const street = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, maxNativeZoom: 18, attribution: 'Map &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors and the GIS User Community'
+    });
+    const esri = 'Imagery &copy; Esri, Maxar, Earthstar Geographics and the GIS User Community';
+    const imagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, maxNativeZoom: 18, attribution: esri });
+    const places = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19, maxNativeZoom: 18 });
+    const bases = { 'Satellite': L.layerGroup([imagery, places]), 'Street': street };
+    let pick = 'Satellite';
+    try { pick = localStorage.getItem('ride-viewer-map') || 'Satellite'; } catch (e) { /* ignore */ }
+    (bases[pick] || bases['Satellite']).addTo(this.map);
+    L.control.layers(bases, null, { position: 'topleft', collapsed: true }).addTo(this.map);
+    this.map.on('baselayerchange', e => { try { localStorage.setItem('ride-viewer-map', e.name); } catch (err) { /* ignore */ } });
+    this.layers = L.layerGroup().addTo(this.map);
+    this.renderer = L.canvas({ padding: 0.5 });
+    this.marker = L.circleMarker([0, 0], { radius: 7, weight: 3, color: '#ffffff', fillColor: '#191919', fillOpacity: 1, interactive: false, renderer: this.renderer });
+    this.map.setView([35, 33], 8);
+    this.map.on('mousemove', e => onMove(e.containerPoint.x, e.containerPoint.y));
+    this.pos = null;
+  }
+  project(lat, lng) { const p = this.map.latLngToContainerPoint([lat, lng]); return { x: p.x, y: p.y }; }
+  draw(model, refit) {
+    this.layers.clearLayers();
+    model.casing.forEach(run => { if (run.length > 1) L.polyline(run, { color: '#ffffff', weight: 8, opacity: 0.9, lineJoin: 'round', renderer: this.renderer, interactive: false }).addTo(this.layers); });
+    model.segs.forEach(s => L.polyline(s.pts, { color: s.color, weight: 4.5, opacity: s.alpha, lineJoin: 'round', lineCap: 'round', renderer: this.renderer, interactive: false }).addTo(this.layers));
+    if (refit && model.bounds) this.fit(model.bounds);
+    if (this.pos) this.setCursor(this.pos[0], this.pos[1]);
+  }
+  fit(b) { this.map.invalidateSize(); this.map.fitBounds([[b[0], b[2]], [b[1], b[3]]], { padding: [28, 28], animate: false }); }
+  setCursor(lat, lng) {
+    if (!fin(lat)) { this.marker.remove(); this.pos = null; return; }
+    this.pos = [lat, lng];
+    this.marker.setLatLng([lat, lng]);
+    if (!this.map.hasLayer(this.marker)) this.marker.addTo(this.map);
+    this.marker.bringToFront();
+  }
+  resize() { this.map.invalidateSize(); }
+}
+
+class CanvasView {
+  constructor(el, onMove) {
+    this.el = el;
+    el.classList.add('fallback');
+    this.base = document.createElement('canvas');
+    this.over = document.createElement('canvas');
+    el.append(this.base, this.over);
+    const note = document.createElement('div');
+    note.className = 'fbnote';
+    note.textContent = 'Route only: the map loads when you are online';
+    el.append(note);
+    this.over.addEventListener('mousemove', e => { const b = this.over.getBoundingClientRect(); onMove(e.clientX - b.left, e.clientY - b.top); });
+    this.model = null; this.bounds = null; this.pos = null; this.proj = null;
+  }
+  size() {
+    const dpr = window.devicePixelRatio || 1, w = this.el.clientWidth, h = this.el.clientHeight;
+    [this.base, this.over].forEach(c => { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); });
+    this.dpr = dpr; this.w = w; this.h = h;
+  }
+  fit(b) {
+    this.bounds = b;
+    this.size();
+    const lat0 = (b[0] + b[1]) / 2, cos = Math.cos(lat0 * Math.PI / 180);
+    const dx = Math.max((b[3] - b[2]) * cos, 1e-6), dy = Math.max(b[1] - b[0], 1e-6), pad = 34;
+    const s = Math.min((this.w - 2 * pad) / dx, (this.h - 2 * pad) / dy);
+    this.proj = { s, cos, lat0, lng0: (b[2] + b[3]) / 2, cx: this.w / 2, cy: this.h / 2 };
+  }
+  project(lat, lng) {
+    const p = this.proj;
+    if (!p) return { x: -1e9, y: -1e9 };
+    return { x: p.cx + (lng - p.lng0) * p.cos * p.s, y: p.cy - (lat - p.lat0) * p.s };
+  }
+  draw(model, refit) {
+    this.model = model;
+    if (refit || !this.proj) { if (model.bounds) this.fit(model.bounds); }
+    this.paint();
+    this.paintCursor();
+  }
+  paint() {
+    if (!this.proj) return;
+    const ctx = this.base.getContext('2d');
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.fillStyle = '#e9ecef'; ctx.fillRect(0, 0, this.w, this.h);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const path = pts => { ctx.beginPath(); pts.forEach((p, i) => { const q = this.project(p[0], p[1]); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }); ctx.stroke(); };
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 8;
+    this.model.casing.forEach(run => { if (run.length > 1) path(run); });
+    ctx.lineWidth = 4.5;
+    this.model.segs.forEach(s => { ctx.strokeStyle = s.color; ctx.globalAlpha = s.alpha; path(s.pts); });
+    ctx.globalAlpha = 1;
+  }
+  setCursor(lat, lng) { this.pos = fin(lat) ? [lat, lng] : null; this.paintCursor(); }
+  paintCursor() {
+    if (!this.proj) return;
+    const ctx = this.over.getContext('2d');
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    if (!this.pos) return;
+    const q = this.project(this.pos[0], this.pos[1]);
+    ctx.beginPath(); ctx.arc(q.x, q.y, 7, 0, 7);
+    ctx.fillStyle = '#191919'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  }
+  resize() { if (this.bounds) { this.fit(this.bounds); if (this.model) this.paint(); this.paintCursor(); } }
+}
+
+let mapView = null;
+function ensureMap() {
+  if (mapView) return mapView;
+  const el = $('#map');
+  const onMove = (x, y) => hoverMap(x, y);
+  mapView = (typeof L !== 'undefined') ? new LeafletView(el, onMove) : new CanvasView(el, onMove);
+  return mapView;
+}
+
+// nearest logged point to a pixel on the map
+function hoverMap(px, py) {
+  const r = state.current;
+  if (!r || !r.valid.length) return;
+  const v = r.valid, step = Math.max(1, Math.floor(v.length / 2500));
+  let best = -1, bd = Infinity;
+  for (let k = 0; k < v.length; k += step) {
+    const p = mapView.project(r.lat[v[k]], r.lng[v[k]]);
+    const d = (p.x - px) ** 2 + (p.y - py) ** 2;
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (best < 0) return;
+  const a = Math.max(0, best - step), b = Math.min(v.length - 1, best + step);
+  for (let k = a; k <= b; k++) {
+    const p = mapView.project(r.lat[v[k]], r.lng[v[k]]);
+    const d = (p.x - px) ** 2 + (p.y - py) ** 2;
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (bd > 40 * 40) return;
+  setCursor(v[best]);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Charts
+ * ------------------------------------------------------------------ */
+const CHARTS = [
+  { id: 'speed', title: 'Speed', unit: 'km/h', note: 'from GPS', height: 140, min0: true, fmt: v => v.toFixed(0),
+    series: () => [{ name: 'Speed', color: '--c-speed', data: state.current.spd }] },
+  { id: 'lean', title: 'Lean angle', unit: '°', note: 'positive = right, negative = left', height: 150, sym: true, minHalf: 10, fmt: v => v.toFixed(0),
+    series: () => [{ name: 'Lean', color: '--c-lean', data: state.s.lean }] },
+  { id: 'fwd', title: 'Forward g', unit: 'g', note: 'positive = accelerating, negative = braking', height: 150, sym: true, minHalf: 0.3, fmt: v => v.toFixed(2),
+    series: () => [{ name: 'Accelerometer', color: '--c-imu', data: state.s.fwd }, { name: 'From GPS speed', color: '--c-gps', data: state.current.aLong }] },
+  { id: 'side', title: 'Sideways g', unit: 'g', note: 'positive = turning right', height: 150, sym: true, minHalf: 0.3, fmt: v => v.toFixed(2), axis: true,
+    series: () => [{ name: 'Accelerometer', color: '--c-imu', data: state.s.side }, { name: 'From GPS turn rate', color: '--c-gps', data: state.current.aLat }] }
+];
+
+class Chart {
+  constructor(def, host) {
+    this.def = def;
+    const wrap = document.createElement('div');
+    wrap.className = 'chart';
+    wrap.innerHTML = `<div class="chart-head"><h3>${def.title} <span class="muted" style="font-weight:500">(${def.unit})</span></h3><span class="note">${def.note}</span><span class="legend-i"></span></div>
+      <div class="chart-body"><canvas class="base"></canvas><canvas class="over" role="img" aria-label="${def.title} chart"></canvas><div class="tip"></div></div>`;
+    host.append(wrap);
+    this.wrap = wrap; this.body = $('.chart-body', wrap);
+    this.base = $('.base', wrap); this.over = $('.over', wrap); this.tip = $('.tip', wrap);
+    this.legend = $('.legend-i', wrap);
+    this.ml = 50; this.mr = 12; this.mt = 8; this.mb = def.axis ? 24 : 8;
+    this.h = def.height + (def.axis ? 16 : 0);
+    this.brush = null;
+    this.bind();
+  }
+  geom() {
+    const W = this.body.clientWidth;
+    return { W, H: this.h, pw: Math.max(10, W - this.ml - this.mr), ph: this.h - this.mt - this.mb };
+  }
+  idxAt(x) {
+    const { i0, i1 } = state.view, { pw } = this.geom();
+    const f = Math.max(0, Math.min(1, (x - this.ml) / pw));
+    return Math.round(i0 + f * (i1 - i0));
+  }
+  xOf(i) { const { i0, i1 } = state.view, { pw } = this.geom(); return this.ml + (i - i0) / Math.max(1, i1 - i0) * pw; }
+
+  bind() {
+    const o = this.over;
+    let dragging = false, x0 = 0;
+    o.addEventListener('pointerdown', e => {
+      const x = e.offsetX;
+      if (e.pointerType === 'touch') { setCursor(this.idxAt(x)); this.showTip(x); return; }
+      dragging = true; x0 = x; this.brush = null;
+      o.setPointerCapture(e.pointerId);
+    });
+    o.addEventListener('pointermove', e => {
+      const x = e.offsetX;
+      if (dragging) { this.brush = [x0, x]; this.drawOver(); return; }
+      setCursor(this.idxAt(x)); this.showTip(x);
+    });
+    const end = e => {
+      if (!dragging) return;
+      dragging = false;
+      const x = e.offsetX;
+      if (Math.abs(x - x0) > 8) {
+        const a = this.idxAt(Math.min(x, x0)), b = this.idxAt(Math.max(x, x0));
+        this.brush = null;
+        setView(a, b, true);
+      } else { this.brush = null; setCursor(this.idxAt(x)); this.drawOver(); }
+    };
+    o.addEventListener('pointerup', end);
+    o.addEventListener('pointercancel', () => { dragging = false; this.brush = null; this.drawOver(); });
+    o.addEventListener('pointerleave', () => { this.tip.style.display = 'none'; });
+    o.addEventListener('dblclick', () => setView(0, state.current.n - 1, true));
+  }
+
+  showTip(x) {
+    const r = state.current, i = this.idxAt(x), ser = this.def.series();
+    let html = `<div class="tt">${timeLabel(i)}</div>`;
+    ser.forEach(s => {
+      const v = s.data[i];
+      html += `<div><i style="background:${css(s.color)}"></i>${ser.length > 1 ? s.name + ': ' : ''}<b>${fin(v) ? this.def.fmt(v) + (this.def.unit === '°' ? '°' : ' ' + this.def.unit) : 'no data'}</b></div>`;
+    });
+    this.tip.innerHTML = html;
+    this.tip.style.display = 'block';
+    const tw = this.tip.offsetWidth, W = this.body.clientWidth;
+    let left = this.xOf(i) + 14;
+    if (left + tw > W - 4) left = this.xOf(i) - tw - 14;
+    this.tip.style.left = Math.max(4, left) + 'px';
+    this.tip.style.top = '6px';
+  }
+
+  draw() {
+    const r = state.current;
+    if (!r) return;
+    const { i0, i1 } = state.view, cnt = i1 - i0 + 1;
+    const { W, H, pw, ph } = this.geom();
+    const dpr = window.devicePixelRatio || 1;
+    for (const c of [this.base, this.over]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.height = H + 'px'; }
+    const ctx = this.base.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ml = this.ml, mt = this.mt;
+    const ser = this.def.series();
+    const direct = cnt <= pw * 1.5, ncol = direct ? cnt : Math.floor(pw);
+
+    // one value per pixel column (mean of the samples in it)
+    const vals = ser.map(s => {
+      const out = new Float32Array(ncol);
+      for (let c = 0; c < ncol; c++) {
+        let a, b;
+        if (direct) { a = i0 + c; b = a + 1; } else { a = i0 + Math.floor(c * cnt / ncol); b = Math.max(a + 1, i0 + Math.floor((c + 1) * cnt / ncol)); }
+        let sum = 0, k = 0;
+        for (let i = a; i < b && i <= i1; i++) { const v = s.data[i]; if (fin(v)) { sum += v; k++; } }
+        out[c] = k ? sum / k : NaN;
+      }
+      return out;
+    });
+    const nofix = new Uint8Array(ncol);
+    for (let c = 0; c < ncol; c++) {
+      let a, b;
+      if (direct) { a = i0 + c; b = a + 1; } else { a = i0 + Math.floor(c * cnt / ncol); b = Math.max(a + 1, i0 + Math.floor((c + 1) * cnt / ncol)); }
+      let any = false;
+      for (let i = a; i < b && i <= i1; i++) if (fin(r.lat[i])) { any = true; break; }
+      nofix[c] = any ? 0 : 1;
+    }
+
+    // y range
+    let lo = Infinity, hi = -Infinity;
+    vals.forEach(v => { for (let c = 0; c < v.length; c++) if (fin(v[c])) { if (v[c] < lo) lo = v[c]; if (v[c] > hi) hi = v[c]; } });
+    if (!fin(lo)) { lo = 0; hi = 1; }
+    let y0, y1;
+    if (this.def.sym) { const m = Math.max(Math.abs(lo), Math.abs(hi), this.def.minHalf || 0) * 1.08; y0 = -m; y1 = m; }
+    else { y0 = this.def.min0 ? 0 : lo; y1 = Math.max(hi * 1.08, y0 + 1); }
+    const step = niceStep((y1 - y0) / 4);
+    if (this.def.sym) { y1 = Math.ceil(y1 / step) * step; y0 = -y1; } else { y1 = Math.ceil(y1 / step) * step; y0 = Math.floor(y0 / step) * step; }
+    this.y0 = y0; this.y1 = y1;
+    const yOf = v => mt + (1 - (v - y0) / (y1 - y0)) * ph;
+    const colX = c => direct ? ml + c / Math.max(1, cnt - 1) * pw : ml + c + 0.5;
+
+    ctx.clearRect(0, 0, W, H);
+    // no-fix bands
+    ctx.fillStyle = css('--nofix');
+    for (let c = 0; c < ncol;) {
+      if (!nofix[c]) { c++; continue; }
+      let e = c; while (e < ncol && nofix[e]) e++;
+      const xa = direct ? colX(c) - (pw / Math.max(1, cnt - 1)) / 2 : ml + c, xb = direct ? colX(e - 1) + (pw / Math.max(1, cnt - 1)) / 2 : ml + e;
+      ctx.fillRect(Math.max(ml, xa), mt, Math.min(ml + pw, xb) - Math.max(ml, xa), ph);
+      c = e;
+    }
+    // grid + y labels
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+    for (let v = Math.ceil(y0 / step) * step; v <= y1 + step * 1e-6; v += step) {
+      const y = yOf(v), zero = this.def.sym && Math.abs(v) < step * 1e-6;
+      ctx.strokeStyle = zero ? css('--axis') : css('--grid');
+      ctx.lineWidth = zero ? 1.5 : 1;
+      ctx.beginPath(); ctx.moveTo(ml, y + 0.5); ctx.lineTo(ml + pw, y + 0.5); ctx.stroke();
+      ctx.fillStyle = css('--ink2');
+      ctx.fillText(this.def.fmt(Math.abs(v) < step * 1e-6 ? 0 : v), ml - 7, y);
+    }
+    // x ticks
+    const t0 = r.t[i0], t1 = r.t[i1], xs = niceStep((t1 - t0) / Math.max(2, pw / 90));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let T = Math.ceil(t0 / xs) * xs; T <= t1; T += xs) {
+      let a = i0, b = i1;
+      while (a < b) { const m = (a + b) >> 1; if (r.t[m] < T) a = m + 1; else b = m; }
+      const x = this.xOf(a);
+      ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + 0.5, mt); ctx.lineTo(x + 0.5, mt + ph); ctx.stroke();
+      if (this.def.axis) { ctx.fillStyle = css('--ink2'); ctx.fillText(fmtTime(T), x, mt + ph + 6); }
+    }
+    // lines
+    ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ser.forEach((s, k) => {
+      ctx.strokeStyle = css(s.color);
+      ctx.beginPath();
+      let pen = false;
+      const v = vals[k];
+      for (let c = 0; c < ncol; c++) {
+        if (!fin(v[c])) { pen = false; continue; }
+        const x = colX(c), y = yOf(v[c]);
+        if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; }
+      }
+      ctx.stroke();
+    });
+    // legend (two series only)
+    this.legend.innerHTML = ser.length > 1 ? ser.map(s => `<span><i style="background:${css(s.color)}"></i>${s.name}</span>`).join('') : '';
+    this.drawOver();
+  }
+
+  drawOver() {
+    const r = state.current;
+    if (!r) return;
+    const dpr = window.devicePixelRatio || 1, { W, H, pw, ph } = this.geom();
+    if (this.over.width !== Math.round(W * dpr)) { this.over.width = Math.round(W * dpr); this.over.height = Math.round(H * dpr); this.over.style.height = H + 'px'; }
+    const ctx = this.over.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (this.brush) {
+      const a = Math.max(this.ml, Math.min(...this.brush)), b = Math.min(this.ml + pw, Math.max(...this.brush));
+      ctx.fillStyle = css('--accent'); ctx.globalAlpha = 0.16; ctx.fillRect(a, this.mt, b - a, ph); ctx.globalAlpha = 1;
+    }
+    const i = state.cursor, { i0, i1 } = state.view;
+    if (i < i0 || i > i1 || this.y0 === undefined) return;
+    const x = this.xOf(i);
+    ctx.strokeStyle = css('--ink'); ctx.globalAlpha = 0.55; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + 0.5, this.mt); ctx.lineTo(x + 0.5, this.mt + ph); ctx.stroke(); ctx.globalAlpha = 1;
+    this.def.series().forEach(s => {
+      const v = s.data[i];
+      if (!fin(v)) return;
+      const y = this.mt + (1 - (v - this.y0) / (this.y1 - this.y0)) * ph;
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, 7);
+      ctx.fillStyle = css(s.color); ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = css('--surface'); ctx.stroke();
+    });
+  }
+}
+
+let charts = [];
+function buildCharts() {
+  const host = $('#charts');
+  host.innerHTML = '';
+  charts = CHARTS.map(d => new Chart(d, host));
+}
+
+/* ------------------------------------------------------------------ *
+ *  Cursor, zoom, readout
+ * ------------------------------------------------------------------ */
+function timeLabel(i) {
+  const r = state.current;
+  let s = fmtTime(r.t[i] - r.t[0]);
+  if (r.start) { const d = new Date(r.start.getTime() + (r.t[i] - r.t[0]) * 1000); s += ` · ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+  return s;
+}
+
+let rafPending = false;
+function setCursor(i) {
+  state.cursor = Math.max(0, Math.min(state.current.n - 1, i));
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => { rafPending = false; paintCursor(); });
+}
+
+function nearestFix(i) {
+  const r = state.current;
+  if (fin(r.lat[i])) return i;
+  for (let d = 1; d < 600; d++) {
+    if (i - d >= 0 && fin(r.lat[i - d])) return i - d;
+    if (i + d < r.n && fin(r.lat[i + d])) return i + d;
+  }
+  return -1;
+}
+
+function paintCursor() {
+  const r = state.current;
+  if (!r) return;
+  const i = state.cursor;
+  charts.forEach(c => c.drawOver());
+  const j = nearestFix(i);
+  if (mapView) mapView.setCursor(j >= 0 ? r.lat[j] : NaN, j >= 0 ? r.lng[j] : NaN);
+  const s = state.s;
+  const items = [
+    ['Time', timeLabel(i)],
+    ['Speed', fmtNum(r.spd[i], 0, ' km/h')],
+    ['Lean', fmtLean(s.lean[i])],
+    ['Nose', fin(r.nose[i]) ? `${r.nose[i] > 0 ? '+' : ''}${r.nose[i].toFixed(1)}°` : '–'],
+    ['Forward g', fmtNum(s.fwd[i], 2, ' g')],
+    ['Sideways g', fmtNum(s.side[i], 2, ' g')],
+    ['Altitude', fmtNum(r.alt[i], 0, ' m')],
+    ['GPS', fin(r.sats[i]) ? `${r.sats[i]} sats, HDOP ${fmtNum(r.hdop[i], 1)}` : 'no fix']
+  ];
+  $('#readout').innerHTML = items.map(([l, v]) => `<div class="ro"><span>${l}</span><b>${v}</b></div>`).join('');
+}
+
+function setView(a, b, fitMap) {
+  const r = state.current, minSpan = Math.min(r.n - 1, 30);
+  a = Math.max(0, Math.min(a, r.n - 1)); b = Math.max(0, Math.min(b, r.n - 1));
+  if (b - a < minSpan) { const mid = (a + b) >> 1; a = Math.max(0, mid - (minSpan >> 1)); b = Math.min(r.n - 1, a + minSpan); a = Math.max(0, b - minSpan); }
+  state.view = { i0: a, i1: b };
+  if (state.cursor < a || state.cursor > b) state.cursor = Math.max(a, Math.min(b, state.cursor));
+  redrawAll(fitMap);
+}
+
+function redrawAll(fitMap) {
+  if (!state.current) return;
+  charts.forEach(c => c.draw());
+  renderMap(fitMap);
+  paintCursor();
+  $('#zreset').disabled = state.view.i0 === 0 && state.view.i1 === state.current.n - 1;
+  if ($('#tableView').open) buildTable();
+}
+
+function renderMap(refit) {
+  const info = metricInfo();
+  ensureMap();
+  mapView.draw(buildRoute(info), refit);
+  const lg = $('#legend'), grad = (info.kind === 'seq' ? RAMPS.seq : RAMPS.div);
+  const bar = `linear-gradient(90deg, ${grad.join(',')})`;
+  lg.innerHTML = `<div class="cap">${info.title}${info.unit === 'g' || info.unit === '°' ? '' : ''}</div><div class="bar" style="background:${bar}"></div>` +
+    (info.kind === 'seq'
+      ? `<div class="row"><span>${info.lo}</span><span>${info.hi} ${info.unit}</span></div>`
+      : `<div class="row"><span>${info.lo}</span><span>${info.mid}</span><span>${info.hi}</span></div>`);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Summary tiles, table, gallery
+ * ------------------------------------------------------------------ */
+function renderStats() {
+  const r = state.current, s = r.stats;
+  const at = i => i >= 0 ? `at ${fmtTime(r.t[i] - r.t[0])}` : '';
+  const at2 = i => i >= 0 && fin(r.spd[i]) ? `at ${r.spd[i].toFixed(0)} km/h` : at(i);
+  const tiles = [
+    ['Duration', fmtDur(s.duration), '', `${r.n.toLocaleString()} samples`],
+    ['Distance', (s.dist / 1000).toFixed(1), 'km', `${s.fixPct.toFixed(0)}% of the ride had GPS`],
+    ['Top speed', s.top >= 0 ? s.top.toFixed(0) : '–', 'km/h', at(s.topI)],
+    ['Average speed', fin(s.avg) ? s.avg.toFixed(0) : '–', 'km/h', 'while moving'],
+    ['Max lean right', s.leanR.toFixed(0), '°', at2(s.leanRi)],
+    ['Max lean left', s.leanL.toFixed(0), '°', at2(s.leanLi)],
+    ['Hardest braking', s.brake.toFixed(2), 'g', 'from GPS speed'],
+    ['Hardest acceleration', s.accel.toFixed(2), 'g', 'from GPS speed']
+  ];
+  $('#stats').innerHTML = tiles.map(([l, v, u, sub]) => `<div class="tile"><div class="l">${l}</div><div class="v">${v}<small>${u}</small></div><div class="s">${sub}</div></div>`).join('');
+  $('#rideTitle').textContent = r.title;
+  $('#rideSub').textContent = r.name + (r.legacy ? ' · older log format, converted (lean from the old pitch column)' : '');
+  const notes = [];
+  if (!r.valid.length) notes.push('No GPS positions in this ride, so there is no map.');
+  else if (s.leadGap > 10) notes.push(`No GPS fix for the first ${fmtDur(s.leadGap)} (grey bands on the charts mark gaps).`);
+  else if (s.fixPct < 98) notes.push('Grey bands on the charts mark stretches without a GPS fix.');
+  $('#notice').textContent = notes.join(' ');
+}
+
+function buildTable() {
+  const r = state.current, { i0, i1 } = state.view, s = state.s;
+  const stride = Math.max(1, Math.round(1 / r.dt));
+  let rows = '', k = 0;
+  for (let i = i0; i <= i1 && k < 1500; i += stride, k++) {
+    rows += `<tr><td>${timeLabel(i)}</td><td>${fmtNum(r.spd[i], 0)}</td><td>${fmtNum(s.lean[i], 1)}</td><td>${fmtNum(r.nose[i], 1)}</td><td>${fmtNum(s.fwd[i], 2)}</td><td>${fmtNum(r.aLong[i], 2)}</td><td>${fmtNum(s.side[i], 2)}</td><td>${fmtNum(r.alt[i], 0)}</td><td>${fin(r.sats[i]) ? r.sats[i] : '–'}</td></tr>`;
+  }
+  $('#tableHost').innerHTML = `<table><thead><tr><th>Time</th><th>km/h</th><th>Lean °</th><th>Nose °</th><th>Fwd g (accel.)</th><th>Fwd g (GPS)</th><th>Side g</th><th>Alt m</th><th>Sats</th></tr></thead><tbody>${rows}</tbody></table>` +
+    ((i1 - i0) / stride > 1500 ? '<p class="hint">Showing the first 1,500 rows. Zoom in to see a later stretch.</p>' : '');
+}
+
+function sparkline(canvas, r) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth || 160, h = 30;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cols = Math.min(w, 120), mx = Math.max(10, r.stats.top);
+  ctx.strokeStyle = css('--c-speed'); ctx.lineWidth = 1.5; ctx.beginPath();
+  let pen = false;
+  for (let c = 0; c < cols; c++) {
+    const a = Math.floor(c * r.n / cols), b = Math.max(a + 1, Math.floor((c + 1) * r.n / cols));
+    let sum = 0, k = 0;
+    for (let i = a; i < b; i++) if (fin(r.spd[i])) { sum += r.spd[i]; k++; }
+    if (!k) { pen = false; continue; }
+    const x = c / (cols - 1) * (w - 2) + 1, y = h - 2 - (sum / k) / mx * (h - 5);
+    if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; }
+  }
+  ctx.stroke();
+}
+
+function renderGallery() {
+  const g = $('#gallery');
+  $('#empty').hidden = state.rides.length > 0;
+  g.hidden = state.rides.length === 0;
+  if (!state.rides.length) return;
+  const sorted = [...state.rides].sort((a, b) => (b.start || b.lastModified) - (a.start || a.lastModified));
+  let html = '', day = null;
+  sorted.forEach((r, k) => {
+    const d = r.start ? fmtDay(r.start) : 'Other files';
+    if (d !== day) { html += `${day === null ? '' : '</div>'}<div class="gal-day">${d}</div><div class="gal">`; day = d; }
+    const s = r.stats;
+    html += `<button class="card" type="button" data-key="${r.key.replace(/"/g, '&quot;')}" aria-current="${r === state.current}">
+      <div class="t">${r.start ? fmtClock(r.start) : r.title}</div>
+      <div class="m">${fmtDur(s.duration)} · ${(s.dist / 1000).toFixed(1)} km · top ${s.top >= 0 ? s.top.toFixed(0) : '–'} km/h</div>
+      <canvas aria-hidden="true"></canvas></button>`;
+  });
+  g.innerHTML = html + '</div>';
+  const cards = g.querySelectorAll('.card');
+  cards.forEach((el, k) => { sparkline($('canvas', el), sorted[k]); el.addEventListener('click', () => openRide(sorted[k])); });
+}
+
+/* ------------------------------------------------------------------ *
+ *  Opening rides and files
+ * ------------------------------------------------------------------ */
+function openRide(r) {
+  state.current = r;
+  state.view = { i0: 0, i1: r.n - 1 };
+  state.cursor = Math.max(0, r.valid.length ? r.valid[0] : 0);
+  deriveSmoothed();
+  $('#ride').hidden = false;
+  renderStats();
+  renderGallery();
+  if (!charts.length) buildCharts();
+  ensureMap();
+  redrawAll(true);
+  requestAnimationFrame(() => { mapView.resize(); redrawAll(true); });
+}
+
+async function addFiles(fileList, fromFolder) {
+  let files = [...fileList].filter(f => /\.csv$/i.test(f.name));
+  if (fromFolder) files = files.filter(f => /^ride_/i.test(f.name));
+  if (!files.length) { toast(fromFolder ? 'No ride_….csv files found in that folder.' : 'Please choose .csv ride files.'); return; }
+  toast(`Reading ${files.length} file${files.length > 1 ? 's' : ''}…`, 60000);
+  const errors = [];
+  let added = null;
+  for (const f of files) {
+    try {
+      const text = await f.text();
+      const r = parseRide(text, f.name, f.lastModified);
+      const k = state.rides.findIndex(x => x.key === r.key);
+      if (k >= 0) state.rides[k] = r; else state.rides.push(r);
+      if (!added || (r.start && (!added.start || r.start > added.start))) added = r;
+    } catch (e) { errors.push(`${f.name}: ${e.message}`); }
+  }
+  $('#toast').style.display = 'none';
+  if (errors.length) toast(errors.slice(0, 3).join('\n'), 9000);
+  if (added) openRide(added); else renderGallery();
+}
+
+async function filesFromDrop(dt) {
+  const entries = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  const out = [];
+  const walk = async e => {
+    if (e.isFile) out.push(await new Promise((res, rej) => e.file(res, rej)));
+    else if (e.isDirectory) {
+      const rd = e.createReader();
+      let batch;
+      do { batch = await new Promise((res, rej) => rd.readEntries(res, rej)); for (const c of batch) await walk(c); } while (batch.length);
+    }
+  };
+  for (const e of entries) await walk(e);
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Wiring
+ * ------------------------------------------------------------------ */
+$('#openFiles').onclick = $('#openFiles2').onclick = () => $('#fileInput').click();
+$('#openFolder').onclick = () => $('#folderInput').click();
+$('#fileInput').onchange = e => { addFiles(e.target.files, false); e.target.value = ''; };
+$('#folderInput').onchange = e => { addFiles(e.target.files, true); e.target.value = ''; };
+
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; $('#drop').hidden = false; });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#drop').hidden = true; } });
+window.addEventListener('drop', async e => {
+  e.preventDefault(); dragDepth = 0; $('#drop').hidden = true;
+  const files = await filesFromDrop(e.dataTransfer);
+  addFiles(files, false);
+});
+
+document.querySelectorAll('[data-metric]').forEach(b => b.addEventListener('click', () => {
+  state.metric = b.dataset.metric;
+  document.querySelectorAll('[data-metric]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  if (state.current) renderMap(false);
+}));
+$('#smooth').onchange = e => {
+  state.smooth = +e.target.value;
+  if (state.current) { deriveSmoothed(); redrawAll(false); }
+};
+$('#zin').onclick = () => { const { i0, i1 } = state.view, c = state.cursor, q = (i1 - i0) / 4; setView(Math.round(Math.max(i0, c - q)), Math.round(Math.min(i1, c + q)), true); };
+$('#zout').onclick = () => { const { i0, i1 } = state.view, q = (i1 - i0) / 2; setView(Math.round(i0 - q), Math.round(i1 + q), true); };
+$('#zreset').onclick = () => setView(0, state.current.n - 1, true);
+$('#tableView').addEventListener('toggle', () => { if ($('#tableView').open && state.current) buildTable(); });
+
+// theme
+function applyTheme(t) {
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  if (state.current) { redrawAll(false); renderGallery(); }
+}
+$('#themeBtn').onclick = () => {
+  const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  try { localStorage.setItem('ride-viewer-theme', next); } catch (e) { /* ignore */ }
+};
+try { const t = localStorage.getItem('ride-viewer-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) { /* ignore */ }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!document.documentElement.dataset.theme) applyTheme(null); });
+
+let rz;
+window.addEventListener('resize', () => {
+  clearTimeout(rz);
+  rz = setTimeout(() => { if (state.current) { if (mapView) mapView.resize(); charts.forEach(c => c.draw()); paintCursor(); } }, 120);
+});
+
+// handy for testing from the console
+window.__viewer = { state, parseRide, openRide, addRide: r => { state.rides.push(r); } };
+})();
+</script>
+</body>
+</html>
